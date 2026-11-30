@@ -1,6 +1,7 @@
 package com.zvicraft.effect;
 
 import com.zvicraft.power.PowerType;
+import com.zvicraft.util.ServerScheduler;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.EquipmentSlot;
@@ -96,17 +97,10 @@ public class PowerEffects {
         invisCooldowns.put(playerId, currentTime);
         
         // Schedule end of invisibility
-        player.getServer().execute(() -> {
-            try {
-                Thread.sleep(INVIS_DURATION);
-                player.getServer().execute(() -> {
-                    if (player.isAlive()) {
-                        player.setInvisible(false);
-                        invisEndTimes.remove(playerId);
-                    }
-                });
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+        ServerScheduler.runLater((int) (INVIS_DURATION / 50), () -> {
+            invisEndTimes.remove(playerId);
+            if (player.isAlive()) {
+                player.setInvisible(false);
             }
         });
         
@@ -261,17 +255,10 @@ public class PowerEffects {
                 world.spawnEntity(wolf);
 
                 // Schedule despawn after 1 minute
-                world.getServer().execute(() -> {
-                    world.getServer().getOverworld().getServer().execute(() -> {
-                        try {
-                            Thread.sleep(60000); // 1 minute
-                            if (wolf.isAlive()) {
-                                wolf.discard();
-                            }
-                        } catch (InterruptedException e) {
-                            Thread.currentThread().interrupt();
-                        }
-                    });
+                ServerScheduler.runLater(20 * 60, () -> {
+                    if (wolf.isAlive()) {
+                        wolf.discard();
+                    }
                 });
             }
         }
@@ -472,14 +459,7 @@ public class PowerEffects {
         player.addStatusEffect(glowing);
 
         // Schedule removal after 10 seconds
-        new Thread(() -> {
-            try {
-                Thread.sleep(10000);
-                lifestealActive.remove(player);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }).start();
+        ServerScheduler.runLater(20 * 10, () -> lifestealActive.remove(player));
     }
 
     private static void applyHeartEffect(ServerPlayerEntity player) {
@@ -501,14 +481,7 @@ public class PowerEffects {
         player.addStatusEffect(glowing);
 
         // Schedule removal after 10 seconds
-        new Thread(() -> {
-            try {
-                Thread.sleep(10000);
-                shieldPiercingActive.remove(player);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }).start();
+        ServerScheduler.runLater(20 * 10, () -> shieldPiercingActive.remove(player));
     }
 
     private static void applyShrinkEffect(ServerPlayerEntity player) {

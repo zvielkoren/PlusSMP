@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PacketSender;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
 public class NetworkHandler {
@@ -35,30 +36,24 @@ public class NetworkHandler {
                         System.out.println("Executing power activation on server thread..."); // DEBUG
 
                         try {
+                            ServerPlayerEntity player = context.player();
+                            if (slot < 1 || slot > 2) {
+                                return; // ignore bad slot numbers from the client
+                            }
+
                             // וודא שהשחקן מאותחל לפני שמנסה לטעון כוחות
-                            PowerSystem.initializePlayerPowers(context.player());
+                            PowerSystem.initializePlayerPowers(player);
 
-                            // עכשיו נסה לטעון את הכוחות
-                            PowerSystem.loadPlayerPowers(context.player());
-                            System.out.println("Player powers loaded!"); // DEBUG
-
-                            PowerSystem.PowerData powerData = PowerSystem.getPowerInSlot(context.player(), slot);
+                            PowerSystem.PowerData powerData = PowerSystem.getPowerInSlot(player, slot);
                             if (powerData != null && powerData.isActive) {
-                                System.out.println("Activating power: " + powerData); // DEBUG
-                                PowerSystem.activatePower(context.player(), powerData);
+                                PowerSystem.activatePower(player, powerData);
+                            } else if (powerData != null) {
+                                player.sendMessage(Text.of(powerData.powerType.getName() + " is still preparing..."), true);
                             } else {
-                                System.out.println("No active power found in slot " + slot + " for player " + context.player().getName().getString()); // DEBUG
-
-                                // אם עדיין אין כוח, תן לשחקן כוח רנדומלי
-                                System.out.println("Giving random power to player..."); // DEBUG
-                                PowerSystem.giveRandomPowerOnJoin(context.player());
-
-                                // נסה שוב לטעון ולהפעיל
-                                PowerSystem.loadPlayerPowers(context.player());
-                                PowerSystem.PowerData newPowerData = PowerSystem.getPowerInSlot(context.player(), slot);
-                                if (newPowerData != null && newPowerData.isActive) {
-                                    PowerSystem.activatePower(context.player(), newPowerData);
-                                }
+                                // Empty slot: do NOT hand out a random power here. That used to
+                                // overwrite slot 1 when slot 2 was pressed, and gave a free power
+                                // after every server restart. First-join powers come from PowerEvents.
+                                player.sendMessage(Text.of("No power in slot " + slot), true);
                             }
                         } catch (Exception e) {
                             System.err.println("Error handling power activation: " + e.getMessage());

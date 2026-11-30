@@ -13,6 +13,7 @@ import com.zvicraft.power.PowerEvents;
 import com.zvicraft.power.PowerSystem;
 import com.zvicraft.item.ModItemGroups;
 import com.zvicraft.trust.TrustSystem;
+import com.zvicraft.util.ServerScheduler;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -51,6 +52,9 @@ public class PlusSMP implements ModInitializer {
         PowerDatabase.initialize();
         ModItems.registerModItems();
         PlayerDeathDropHandler.register();
+        // Register join handler once; registering it in SERVER_STARTING adds a
+        // duplicate listener every time a singleplayer world is reopened.
+        PowerEvents.register();
         // Register blocks
         ModBlocks.registerModBlocks();
         
@@ -79,12 +83,12 @@ public class PlusSMP implements ModInitializer {
         PowerDatabase PowerDatabase = new PowerDatabase();
         PowerSystem.initialize(server, PowerDatabase);
         TrustSystem.initialize();
-        PowerEvents.register();
     }
 
     private void onServerStopped(MinecraftServer server) {
         LOGGER.info("Server stopping - cleaning up systems");
         PowerSystem.cleanup();
+        ServerScheduler.clear();
         TrustSystem.cleanup();
         PowerDatabase.close();
     }
@@ -93,6 +97,7 @@ public class PlusSMP implements ModInitializer {
         PowerSystem.tick();
         TrustSystem.tick();
         ActivePowerTracker.tick();
+        ServerScheduler.tick();
 
     }
 
