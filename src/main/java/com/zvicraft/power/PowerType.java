@@ -58,7 +58,8 @@ public enum PowerType {
         this.cooldownSeconds = seconds;
     }
 
+    /** Cooldown in milliseconds (0 when the power has no cooldown). */
     public long getCooldown() {
-        return 0;
+        return Math.max(0, cooldownSeconds) * 1000L;
     }
 }

@@ -17,6 +17,7 @@ import java.util.Random;
 public class PowerSystem {
     public static final Map<UUID, List<PowerData>> playerPowers = Collections.synchronizedMap(new HashMap<>());
     private static final int MAX_ACTIVE_POWERS = 2;
+    private static final long MIN_ACTIVATION_GAP_MS = 1000;
     private static final int PREPARATION_TIME = 1; // seconds
     private static final Map<UUID, Boolean> firstJoinPlayers = Collections.synchronizedMap(new HashMap<>());
     private static final Object lock = new Object(); // For thread-safe operations
@@ -86,7 +87,8 @@ public class PowerSystem {
 
     public static boolean hasEmptyPowerSlot(ServerPlayerEntity player) {
         List<PowerData> powers = playerPowers.get(player.getUuid());
-        return powers != null && powers.size() < MAX_ACTIVE_POWERS;
+        // A null entry (e.g. [null, X] after /swappowers) is an empty slot too
+        return powers == null || findEmptySlot(powers) != -1;
     }
 
     public enum SetPowerStatus {
@@ -114,6 +116,9 @@ public class PowerSystem {
         List<PowerData> powers = playerPowers.computeIfAbsent(playerId, k -> new ArrayList<>());
 
         int targetSlot = specifiedSlot != null ? specifiedSlot : findEmptySlot(powers);
+        if (specifiedSlot == null && targetSlot == -1) {
+            return new SetPowerResult(SetPowerStatus.NO_EMPTY_SLOT, -1);
+        }
         if (targetSlot < 1 || targetSlot > MAX_ACTIVE_POWERS) {
             return new SetPowerResult(SetPowerStatus.INVALID_SLOT, -1);
         }
@@ -169,7 +174,7 @@ public class PowerSystem {
 
     public static boolean hasPower(UUID playerId, PowerType powerType) {
         List<PowerData> powers = playerPowers.get(playerId);
-        return powers != null && powers.stream().anyMatch(data -> data.powerType.equals(powerType));
+        return powers != null && powers.stream().anyMatch(data -> data != null && data.powerType == powerType);
     }
 
     private static int getActivePowerCount(UUID playerId) {
@@ -179,7 +184,7 @@ public class PowerSystem {
 
     public static PowerData getPowerInSlot(ServerPlayerEntity player, int slot) {
         List<PowerData> powers = playerPowers.get(player.getUuid());
-        if (powers == null || powers.size() < slot) return null;
+        if (powers == null || slot < 1 || powers.size() < slot) return null;
         return powers.get(slot - 1);
     }
 
@@ -187,8 +192,11 @@ public class PowerSystem {
         if (powerData == null || powerData.powerType == null) return;
 
         long currentTime = System.currentTimeMillis();
-        if (currentTime - powerData.lastActivationTime < 1000) {
-            player.sendMessage(Text.of("Power is on cooldown!"));
+        long cooldownMs = getCooldownMillis(powerData.powerType);
+        long elapsed = currentTime - powerData.lastActivationTime;
+        if (elapsed < cooldownMs) {
+            long remaining = (cooldownMs - elapsed + 999) / 1000;
+            player.sendMessage(Text.of(powerData.powerType.getName() + " is on cooldown! " + remaining + "s left"), true);
             return;
         }
 
@@ -217,6 +225,12 @@ public class PowerSystem {
 
         player.sendMessage(Text.of("Activated " + powerData.powerType.getName() + "!"));
     }
+    /** Cooldown from PowerType (seconds). -1/0 mean "no cooldown" but keep a 1s anti-spam floor. */
+    private static long getCooldownMillis(PowerType powerType) {
+        int seconds = powerType.getCooldownSeconds();
+        return Math.max(MIN_ACTIVATION_GAP_MS, seconds * 1000L);
+    }
+
     private static PlayerEntity findEntityByUuid(ServerWorld world, UUID uuid) {
         for (PlayerEntity player : world.getPlayers()) {
             if (player.getUuid().equals(uuid)) {
